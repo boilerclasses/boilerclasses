@@ -299,7 +299,7 @@ const ProfessorComparisonChart = () => {
       </div>
 
       <div className="mt-4 pt-3 border-t border-background-secondary/30 text-sm text-tertiary flex justify-between">
-        <div>Total GPA avgerages are shown in the legend.</div>
+        <div>Total GPA averages are shown in the legend.</div>
         <div>Higher values indicate higher average GPAs.</div>
       </div>
     </div>
