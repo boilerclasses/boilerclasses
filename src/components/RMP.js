@@ -70,11 +70,19 @@ function isSimilar(targetInstructor, searchedInstructorArray) {
       return 1 - dp[len1][len2] / maxLen;
   }
 
+  // lowercase name words without accents or punctuation
+  const words = (name) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+      .replace(/[^a-z\s-]/g, "").split(/[\s-]+/).filter(Boolean);
+  const targetWords = words(targetInstructor);
+
   let bestMatch = null;
   let highestScore = 0;
 
   for (const entry of searchedInstructorArray) {
       const { firstName = "", lastName = "" } = entry;
+      // last names must match exactly
+      const last = words(lastName);
+      if (last.length === 0 || targetWords.slice(-last.length).join(" ") !== last.join(" ")) continue;
       const fullName = `${firstName} ${lastName}`.trim();
       const score = similarityScore(fullName, targetInstructor);
 
