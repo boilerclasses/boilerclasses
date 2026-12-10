@@ -30,7 +30,7 @@ const DEFAULT_FILTERS = {
 export { CURRENT_SEMESTER, CURRENT_SEMESTER_CODE } from '@/lib/terms';
 
 // Storage key for filters
-const FILTERS_STORAGE_KEY = "boilerclasses_filters";
+export const FILTERS_STORAGE_KEY = "boilerclasses_filters";
 const SEMANTIC_SEARCH_DELAY_MS = 100;
 
 const abortableDelay = (milliseconds, signal) => new Promise((resolve, reject) => {

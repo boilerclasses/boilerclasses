@@ -8,7 +8,8 @@ import {
 } from '@chakra-ui/react';
 import { FiClock, FiMapPin, FiUser, FiCalendar, FiShare, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { convertNumberToTime } from '@/lib/timeUtils';
-import { CURRENT_SEMESTER } from '@/hooks/useSearchFilters';
+import { FILTERS_STORAGE_KEY } from '@/hooks/useSearchFilters';
+import { SCHEDULE_SEMESTERS } from '@/lib/terms';
 import { getSections, processLectureData } from '@/lib/sections';
 import { isIndianapolisRoom } from './schedule/utils/indianapolisUtils';
 
@@ -294,8 +295,26 @@ const MobileDayCarousel = ({ processedDays, hoveredCrn, setHoveredCrn }) => {
 
 // Lazy-loaded Calendar component using Intersection Observer
 const LazyCalendar = () => {
+    const { courseData } = useDetailContext();
     const [isVisible, setIsVisible] = useState(false);
     const calendarRef = useRef(null);
+
+    // Only the schedule terms have scraped sections, newest first
+    const termOptions = useMemo(() => {
+        const offered = SCHEDULE_SEMESTERS.filter(term => courseData.terms?.includes(term.name));
+        return (offered.length ? offered : SCHEDULE_SEMESTERS).slice().reverse();
+    }, [courseData.terms]);
+    const [term, setTerm] = useState(termOptions[0]);
+
+    // Open on the term the search was filtered by. sessionStorage is only read after
+    // mount so the server-rendered page matches the first client render.
+    useEffect(() => {
+        try {
+            const filtered = JSON.parse(sessionStorage.getItem(FILTERS_STORAGE_KEY))?.semesters ?? [];
+            const match = termOptions.find(option => filtered.some(sem => sem.value === option.name));
+            if (match) setTerm(match);
+        } catch { }
+    }, [termOptions]);
 
     useEffect(() => {
         const calRef = calendarRef.current;
@@ -322,8 +341,31 @@ const LazyCalendar = () => {
 
     return (
         <div ref={calendarRef} className="w-full rounded-xl bg-background p-2 md:p-4 mt-4 shadow">
-            <div className="flex justify-between items-center mb-4">
-                <h3 className="text-lg font-bold">{CURRENT_SEMESTER} Schedule: </h3>
+            <div className="flex justify-between items-center gap-3 mb-4">
+                <div className="flex flex-wrap items-center gap-3">
+                    <h3 className="text-lg font-bold">{term.name} Schedule: </h3>
+                    {termOptions.length > 1 && (
+                        <div className="inline-flex rounded-xl border border-[rgb(var(--background-secondary-color))] bg-background p-1 shadow">
+                            {termOptions.map(option => {
+                                const isActive = option.code === term.code;
+                                return (
+                                    <button
+                                        key={option.code}
+                                        onClick={() => setTerm(option)}
+                                        className={`px-3 py-1 rounded-lg text-sm font-medium transition-all duration-200 ${
+                                            isActive
+                                                ? 'bg-background-opposite text-opposite shadow-sm'
+                                                : 'bg-transparent text-tertiary hover:bg-background-secondary hover:text-secondary'
+                                        }`}
+                                        aria-pressed={isActive}
+                                    >
+                                        {option.name}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
 
                 {/* Simplified legend for meeting types */}
                 <div className="hidden md:flex items-center gap-3 text-xs">
@@ -346,7 +388,7 @@ const LazyCalendar = () => {
                 </div>
             </div>
 
-            {isVisible ? <CalendarContent /> : <div className="h-40 flex items-center justify-center">
+            {isVisible ? <CalendarContent termCode={term.code} /> : <div className="h-40 flex items-center justify-center">
                 <Spinner size="md" color={`rgb(var(--text-color))`} />
             </div>}
         </div>
@@ -370,7 +412,7 @@ const filterMeetingsByLocation = (meetings, filterType) => {
 };
 
 // Main calendar content component - only rendered when visible
-const CalendarContent = () => {
+const CalendarContent = ({ termCode }) => {
     const { courseData } = useDetailContext();
     const { detailId } = courseData;
 
@@ -379,27 +421,26 @@ const CalendarContent = () => {
     const [hoveredCrn, setHoveredCrn] = useState(null);
     const [locationFilter, setLocationFilter] = useState('both');
 
-    // Prevent re-fetching on re-renders by using a ref
-    const dataFetchedRef = useRef(false);
-
     useEffect(() => {
-        // Only fetch once
-        if (dataFetchedRef.current) return;
-        dataFetchedRef.current = true;
+        // A slower response for a term the user already switched away from is dropped
+        let active = true;
+        setWait(true);
+        setLectures(null);
 
         const fetchCourseData = async () => {
             try {
-                const sections = await getSections(detailId);
-                setLectures(processLectureData([sections], [courseData]));
+                const sections = await getSections(detailId, termCode);
+                if (active) setLectures(processLectureData([sections], [courseData]));
             } catch (error) {
                 console.error("Error fetching calendar data:", error);
             } finally {
-                setWait(false);
+                if (active) setWait(false);
             }
         };
 
         fetchCourseData();
-    }, [detailId]);
+        return () => { active = false; };
+    }, [detailId, termCode]);
 
     // Group meetings by weekday once the sections load
     const processedDays = useMemo(() => {
